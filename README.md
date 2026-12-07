@@ -1,22 +1,22 @@
-# adguard-panel
+# adguard
 
-Publica por HTTPS, detrás de Traefik, el panel de **AdGuard Home**: el bloqueo de anuncios y rastreo de toda la red de casa.
+**AdGuard Home**: bloqueo de anuncios, rastreo, malware y DNS cifrados para **toda la red de casa**, más su panel publicado por HTTPS detrás de Traefik en `https://adguard.web82.es`.
 
-AdGuard Home **no va en Docker**: es un servicio del sistema en dos equipos, para que el DNS de la casa no dependa de Docker ni de este servidor.
+| Equipo | Papel | Cómo corre | Panel en la LAN |
+|---|---|---|---|
+| serverC (192.168.1.130) | **DNS principal** | este stack (Docker, `network_mode: host`) | `http://192.168.1.130:8053` |
+| serverC2 (192.168.1.133) | DNS de reserva | servicio nativo `adguardhome` (no depende de Docker) | `http://192.168.1.133:8053` |
 
-| Equipo | Papel | Panel en la LAN |
-|---|---|---|
-| serverM (192.168.1.132) | principal | `http://192.168.1.132:8053` |
-| serverC2 (192.168.1.133) | reserva | `http://192.168.1.133:8053` |
+El router reparte por DHCP los dos DNS (.130 y .133) y no deja a ningún dispositivo usar otro DNS ni DNS cifrado (reglas de su filtro IP).
 
-Este stack es solo un nginx que reenvía `https://adguard.web82.es` al principal y, si no responde, a la reserva. El acceso pide el usuario y la contraseña de AdGuard.
-
-Los cambios se hacen en el panel de serverM: `adguard-sync` (en serverM, cada 10 min) los copia a serverC2.
+- `adguardhome`: DNS en el puerto 53 de serverC y panel en el 8053. Config en `conf/`, datos en `work/` (no van a Git).
+- `adguard-panel`: nginx que publica el panel; si serverC no responde, sirve el de serverC2.
+- `.ha-servicios`: en un failover, serverC2 solo levanta el panel (allí AdGuard ya corre de forma nativa).
+- La configuración de bloqueo se cambia en el panel de serverC; `adguard-sync` (en serverC2, cada 10 min) la copia a la reserva.
 
 ## Puesta en marcha desde cero
 
-1. Instala AdGuard Home en los equipos que harán de DNS y deja su panel en el puerto 8053.
-2. Copia este repo en el servidor de Traefik: `git clone … /mnt/raid0/adguard-panel`.
-3. Ajusta las IPs de `nginx.conf` y copia `.env.example` a `.env` con tu dominio.
-4. Crea el registro DNS del dominio apuntando a tu servidor.
-5. Despliega: `docker compose up -d`, o en Portainer *Stacks → Add stack → Repository* con `docker-compose.yml`.
+1. `git clone … /mnt/raid0/adguard` en el servidor de Traefik y copia `.env.example` a `.env`.
+2. Asegúrate de que el puerto 53 del host está libre (sin `systemd-resolved` escuchando).
+3. Despliega (`docker compose up -d` o Portainer → Stacks → Repository). La primera vez abre `http://IP:3000` y haz el asistente, poniendo el panel en el puerto 8053.
+4. En el router, pon la IP del servidor como DNS en el DHCP.

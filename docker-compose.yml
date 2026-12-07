@@ -1,12 +1,21 @@
-# adguard-panel — publica en https://adguard.web82.es el panel de AdGuard Home, que corre fuera de Docker
-# en serverM (principal) y serverC2 (reserva). El login es el de AdGuard.
+# adguard — bloqueo de anuncios y rastreo para toda la red de casa (AdGuard Home) + su panel en https://adguard.web82.es
+# DNS principal de la casa: serverC (192.168.1.130). Reserva: AdGuard Home nativo en serverC2 (192.168.1.133).
 services:
-  adguard-panel:
+  adguardhome:
+    image: adguard/adguardhome:v0.107.80
+    container_name: adguardhome
+    restart: unless-stopped
+    network_mode: host            # puerto 53 en la LAN y la IP real de cada dispositivo; panel en :8053
+    volumes:
+      - ${ADGUARD_DIR:-/mnt/raid0/adguard}/conf:/opt/adguardhome/conf
+      - ${ADGUARD_DIR:-/mnt/raid0/adguard}/work:/opt/adguardhome/work
+
+  adguard-panel:                  # nginx: publica el panel detrás de Traefik (si serverC no responde, el de serverC2)
     image: nginx:1.27-alpine
     container_name: adguard-panel
     restart: unless-stopped
     volumes:
-      - ${ADGUARD_DIR:-/mnt/raid0/adguard-panel}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${ADGUARD_DIR:-/mnt/raid0/adguard}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - web
     labels:
