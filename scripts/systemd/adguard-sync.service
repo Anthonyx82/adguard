@@ -1,0 +1,11 @@
+[Unit]
+Description=Copia la configuración de AdGuard Home del principal a la reserva
+After=network-online.target adguardhome.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=ADGUARD_ORIG=http://192.168.1.130:8053
+Environment=ADGUARD_USER=admin
+Environment=ADGUARD_PASSWORD_FILE=/etc/adguard-sync.pass
+ExecStart=/usr/local/sbin/adguard-sync

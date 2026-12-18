@@ -1,0 +1,9 @@
+[Unit]
+Description=Sincroniza AdGuard Home (reserva) cada 10 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target

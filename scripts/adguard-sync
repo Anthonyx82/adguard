@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""scripts/adguard-sync — copia la configuración de bloqueo de AdGuard Home del PRINCIPAL a la RESERVA.
+
+Copia: listas de bloqueo y permitidas, reglas propias, servicios bloqueados, DNS de salida (upstreams, caché, límite...)
+y protección activada o no. Usa la API de los dos (no reinicia nada). Los cambios se hacen siempre en el principal.
+
+Se ejecuta en la RESERVA (por ejemplo con el temporizador de systemd de scripts/systemd/, cada 10 min):
+
+  ADGUARD_ORIG=http://192.168.1.130:8053 ADGUARD_PASSWORD_FILE=/etc/adguard-sync.pass ./adguard-sync [--dry-run]
+
+Variables:
+  ADGUARD_ORIG           URL del panel del principal (obligatoria)
+  ADGUARD_DEST           URL del panel de la reserva (por defecto http://127.0.0.1:8053)
+  ADGUARD_USER           usuario del panel (por defecto admin)
+  ADGUARD_PASSWORD       contraseña del panel, o bien
+  ADGUARD_PASSWORD_FILE  fichero (permisos 600) con la contraseña
+Usa el mismo usuario y contraseña en las dos instancias. No metas la contraseña en la línea de comandos.
+"""
+import base64, json, os, sys, urllib.request
+
+ORIG = os.environ["ADGUARD_ORIG"].rstrip("/")
+DEST = os.environ.get("ADGUARD_DEST", "http://127.0.0.1:8053").rstrip("/")
+USER = os.environ.get("ADGUARD_USER", "admin")
+PW = os.environ.get("ADGUARD_PASSWORD") or open(os.environ["ADGUARD_PASSWORD_FILE"]).read().strip()
+AUTH = {"Authorization": "Basic " + base64.b64encode(f"{USER}:{PW}".encode()).decode()}
+DRY = "--dry-run" in sys.argv
+cambios = []
+
+
+def api(base, path, body=None, method=None):
+    h = dict(AUTH, **({"Content-Type": "application/json"} if body is not None else {}))
+    r = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None, headers=h,
+                               method=method or ("POST" if body is not None else "GET"))
+    with urllib.request.urlopen(r, timeout=60) as x:
+        t = x.read()
+    try:
+        return json.loads(t) if t else None
+    except ValueError:
+        return None
+
+
+def hacer(desc, base, path, body, method=None):
+    cambios.append(desc)
+    if not DRY:
+        api(base, path, body, method)
+
+
+o, d = api(ORIG, "/control/filtering/status"), api(DEST, "/control/filtering/status")
+
+# listas (bloqueo y permitidas)
+for wl, k in ((False, "filters"), (True, "whitelist_filters")):
+    so = {f["url"]: f for f in (o.get(k) or [])}; sd = {f["url"]: f for f in (d.get(k) or [])}
+    for url, f in so.items():
+        if url not in sd:
+            hacer(f"añadir lista {f['name']}", DEST, "/control/filtering/add_url", {"name": f["name"], "url": url, "whitelist": wl})
+            if not f["enabled"]:
+                hacer(f"desactivar {f['name']}", DEST, "/control/filtering/set_url",
+                      {"url": url, "whitelist": wl, "data": {"name": f["name"], "url": url, "enabled": False}})
+        elif sd[url]["enabled"] != f["enabled"] or sd[url]["name"] != f["name"]:
+            hacer(f"actualizar {f['name']}", DEST, "/control/filtering/set_url",
+                  {"url": url, "whitelist": wl, "data": {"name": f["name"], "url": url, "enabled": f["enabled"]}})
+    for url in sd:
+        if url not in so:
+            hacer(f"quitar lista {sd[url]['name']}", DEST, "/control/filtering/remove_url", {"url": url, "whitelist": wl})
+
+if (o.get("user_rules") or []) != (d.get("user_rules") or []):
+    hacer("reglas propias", DEST, "/control/filtering/set_rules", {"rules": o.get("user_rules") or []})
+if o.get("enabled") != d.get("enabled") or o.get("interval") != d.get("interval"):
+    hacer("protección / intervalo", DEST, "/control/filtering/config", {"enabled": o["enabled"], "interval": o["interval"]})
+
+bo, bd = api(ORIG, "/control/blocked_services/get"), api(DEST, "/control/blocked_services/get")
+if bo != bd:
+    hacer("servicios bloqueados", DEST, "/control/blocked_services/update", bo, "PUT")
+
+do, dd = api(ORIG, "/control/dns_info"), api(DEST, "/control/dns_info")
+claves = ("upstream_dns", "bootstrap_dns", "fallback_dns", "upstream_mode", "cache_optimistic", "protection_enabled", "ratelimit", "blocking_mode")
+if any(do.get(k) != dd.get(k) for k in claves):
+    hacer("DNS de salida", DEST, "/control/dns_config", {k: do[k] for k in claves if k in do})
+
+print(("[ensayo] " if DRY else "") + ("cambios: " + ", ".join(cambios) if cambios else "la reserva ya está igual que el principal"))
