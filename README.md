@@ -1,4 +1,4 @@
-# adguard
+# VoidOpsDocker
 
 **AdGuard Home**: bloqueo de anuncios, rastreo, malware y DNS cifrados para **toda la red de casa**, más su panel publicado por HTTPS detrás de Traefik en `https://adguard.web82.es`.
 
@@ -20,3 +20,11 @@ El router reparte por DHCP los dos DNS (.130 y .133) y no deja a ningún disposi
 2. Asegúrate de que el puerto 53 del host está libre (sin `systemd-resolved` escuchando).
 3. Despliega (`docker compose up -d` o Portainer → Stacks → Repository). La primera vez abre `http://IP:3000` y haz el asistente, poniendo el panel en el puerto 8053.
 4. En el router, pon la IP del servidor como DNS en el DHCP.
+
+## Más repos de la familia OpsDocker
+
+- [BlackOpsDocker](https://github.com/Anthonyx82/BlackOpsDocker): proxy inverso Traefik y monitorización.
+- [MineOpsDocker](https://github.com/Anthonyx82/MineOpsDocker): Minecraft con Velocity, Pterodactyl y Dynmap.
+- [CloudOpsDocker](https://github.com/Anthonyx82/CloudOpsDocker): tu propio «Google Drive» con Nextcloud.
+- [MailOpsDocker](https://github.com/Anthonyx82/MailOpsDocker): servidor de correo con docker-mailserver.
+- [VoidOpsDocker](https://github.com/Anthonyx82/VoidOpsDocker): bloqueo de anuncios en toda la red con AdGuard Home.
